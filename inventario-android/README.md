@@ -48,14 +48,16 @@ digital. Funciona sin internet: los datos viven en el teléfono (SQLite/Room).
 
 ## Descargar el APK
 
-GitHub Actions compila el APK en cada cambio dentro de `inventario-android/`
-(workflow **Android - Inventario Pro**):
+Cada versión nueva se publica sola en **Releases** del repositorio (etiqueta `inventario-v<versión>`),
+con enlace directo que se descarga desde cualquier teléfono sin iniciar sesión en GitHub:
 
-- Pestaña *Actions* → última ejecución → artefacto **InventarioPro-APK**, o
-- *Actions* → *Android - Inventario Pro* → *Run workflow* con **Publicar release** marcado: crea la
-  release `inventario-v<versión>` con el APK adjunto.
+- https://github.com/Nametechdevz/aplicacion/releases — busque **Inventario Pro v… (Android)**.
+- `InventarioPro-<versión>.apk`: ábralo en el teléfono e instálelo (permita «Instalar apps
+  desconocidas» si Android lo pide). Se instala encima de la versión anterior sin perder datos.
+- `InventarioPro-hosting-<versión>.zip`: servidor + panel + APK para el hosting.
 
-En el teléfono, abra el APK y permita "Instalar apps desconocidas" si Android lo solicita.
+La publicación la hace el workflow **Android - Inventario Pro** en cada cambio de
+`inventario-android/` o `inventario-server/` en la rama de desarrollo o en `main`.
 
 ## Compilar localmente
 

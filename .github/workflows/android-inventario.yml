@@ -62,6 +62,21 @@ jobs:
           python3 -c "import json,os; print(json.dumps({'versionCode': int(os.environ['VCODE']), 'versionName': os.environ['VNAME'], 'file': 'InventarioPro-' + os.environ['VNAME'] + '.apk', 'notes': open('release-notes.txt', encoding='utf-8').read().strip()}, ensure_ascii=False, indent=2))" > ../hosting/updates/release.json
           cat ../hosting/updates/release.json
           (cd ../hosting && zip -r "../inventario-android/InventarioPro-hosting-$VNAME.zip" .)
+      - name: Texto de la release
+        env:
+          VNAME: ${{ steps.ver.outputs.version }}
+        run: |
+          {
+            echo "## Inventario Pro $VNAME (Android)"
+            echo
+            echo "### Novedades"
+            cat release-notes.txt
+            echo
+            echo "### Descargas"
+            echo "- **InventarioPro-$VNAME.apk**: ábralo en el teléfono e instálelo (si Android lo pide, permita «Instalar apps desconocidas»). Se instala encima de la versión anterior sin perder datos."
+            echo "- **InventarioPro-hosting-$VNAME.zip**: servidor + panel web + APK, para subir y extraer en la raíz del hosting. Con él, las apps instaladas reciben el aviso de actualización."
+          } > release-body.md
+          cat release-body.md
       - uses: actions/upload-artifact@v4
         with:
           name: InventarioPro-APK
@@ -70,17 +85,22 @@ jobs:
         with:
           name: InventarioPro-hosting-ZIP
           path: inventario-android/InventarioPro-hosting-*.zip
-      - name: Publicar release (tag inventario-v* o ejecución manual)
-        if: startsWith(github.ref, 'refs/tags/inventario-v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+      # Cada versión compilada en la rama de desarrollo o en main se publica sola como release,
+      # con enlace directo de descarga (sin iniciar sesión en GitHub). Si la versión ya existe,
+      # se reemplazan sus archivos.
+      - name: Publicar release automáticamente
+        if: >-
+          (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/inventario-v') ||
+          github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/practical-gates-8co0x9')) ||
+          (github.event_name == 'workflow_dispatch' && inputs.publish_release)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: inventario-v${{ steps.ver.outputs.version }}
           target_commitish: ${{ github.sha }}
           name: Inventario Pro v${{ steps.ver.outputs.version }} (Android)
           make_latest: false
-          body: |
-            App Android de gestión de inventario para ventas de cuentas streaming, cursos, sistemas web y aplicaciones.
-            Descargue `InventarioPro-*.apk` en el teléfono e instálelo (active "Instalar apps desconocidas" si Android lo pide).
+          overwrite_files: true
+          body_path: inventario-android/release-body.md
           files: |
             inventario-android/InventarioPro-*.apk
             inventario-android/InventarioPro-hosting-*.zip
