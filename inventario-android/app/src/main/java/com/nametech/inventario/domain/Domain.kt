@@ -78,12 +78,13 @@ fun Item.matches(filter: Filter, today: Long, dueSoonDays: Int): Boolean {
     val active = status != ItemStatus.INACTIVE
     return when (filter) {
         Filter.ALL -> active
-        Filter.AVAILABLE -> status == ItemStatus.AVAILABLE && timeState(today, dueSoonDays) != TimeState.EXPIRED
+        // Disponible en inventario: libre y no publicado en la tienda.
+        Filter.AVAILABLE -> status == ItemStatus.AVAILABLE && !inStore && timeState(today, dueSoonDays) != TimeState.EXPIRED
         Filter.SOLD -> status == ItemStatus.SOLD
         Filter.DUE_SOON -> active && timeState(today, dueSoonDays) == TimeState.DUE_SOON
         Filter.EXPIRED -> active && timeState(today, dueSoonDays) == TimeState.EXPIRED
         Filter.UNPAID -> status == ItemStatus.SOLD && !paid
-        Filter.IN_STORE -> active && inStore
+        Filter.IN_STORE -> status == ItemStatus.AVAILABLE && inStore
         Filter.INACTIVE -> status == ItemStatus.INACTIVE
     }
 }
@@ -141,18 +142,40 @@ class Stock(val all: List<Item>) {
         if (account.status != ItemStatus.AVAILABLE) emptyList()
         else profilesOf(account).filter { it.status == ItemStatus.AVAILABLE }
 
+    /** Perfiles libres que quedan en el inventario (no publicados en la tienda). */
+    fun inventoryProfiles(account: Item): List<Item> = freeProfiles(account).filter { !it.inStore }
+
+    /** Perfiles libres publicados en la tienda web. */
+    fun storeProfiles(account: Item): List<Item> = freeProfiles(account).filter { it.inStore }
+
     fun soldProfiles(account: Item): List<Item> = profilesOf(account).filter { it.status == ItemStatus.SOLD }
+
+    /**
+     * Lo que está publicado en la tienda, unidad por unidad: productos individuales y perfiles
+     * sueltos (de cuentas que no se vendieron completas).
+     */
+    val storeUnits: List<Item> = all.filter { item ->
+        item.status == ItemStatus.AVAILABLE && item.inStore && !hasProfiles(item) &&
+            (parentOf(item)?.status ?: ItemStatus.AVAILABLE) == ItemStatus.AVAILABLE
+    }
 
     /** La cuenta completa solo se puede vender si ningún perfil está vendido. */
     fun canSellFull(account: Item): Boolean = account.status == ItemStatus.AVAILABLE && soldProfiles(account).isEmpty()
 
     fun matches(item: Item, filter: Filter, today: Long, dueSoonDays: Int): Boolean {
         if (filter == Filter.AVAILABLE && hasProfiles(item) && item.status == ItemStatus.AVAILABLE) {
-            return freeProfiles(item).isNotEmpty() && item.timeState(today, dueSoonDays) != TimeState.EXPIRED
+            return inventoryProfiles(item).isNotEmpty() && item.timeState(today, dueSoonDays) != TimeState.EXPIRED
         }
         return item.matches(filter, today, dueSoonDays)
     }
 
     fun count(filter: Filter, today: Long, dueSoonDays: Int, from: List<Item> = visible): Int =
-        from.count { matches(it, filter, today, dueSoonDays) }
+        if (filter == Filter.IN_STORE) storeUnitsOf(from).size
+        else from.count { matches(it, filter, today, dueSoonDays) }
+
+    /** Unidades en tienda que pertenecen a los productos de [from] (un perfil cuenta por su cuenta). */
+    fun storeUnitsOf(from: List<Item>): List<Item> {
+        val ids = from.mapTo(HashSet()) { it.id }
+        return storeUnits.filter { it.id in ids || it.parentId in ids }
+    }
 }

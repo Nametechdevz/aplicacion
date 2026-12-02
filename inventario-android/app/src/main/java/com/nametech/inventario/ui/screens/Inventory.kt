@@ -106,8 +106,10 @@ fun InventoryScreen(vm: AppViewModel, nav: Nav) {
         val all = stock.visible
         val clientNames = clients.orEmpty().associate { it.id to it.name }
         val byCategory = all.filter { vm.inventoryCategory == null || it.category == vm.inventoryCategory }
-        val visible = byCategory
-            .filter { stock.matches(it, vm.inventoryFilter, today, s.dueSoonDays) }
+        // «En tienda» muestra unidad por unidad (también los perfiles sueltos de una cuenta).
+        val base = if (vm.inventoryFilter == Filter.IN_STORE) stock.storeUnitsOf(byCategory)
+        else byCategory.filter { stock.matches(it, vm.inventoryFilter, today, s.dueSoonDays) }
+        val visible = base
             .filter { it.matchesQuery(query, clientNames[it.clientId]) }
             .sortedWithOrder(sort)
 
@@ -246,7 +248,11 @@ fun profilesSummary(stock: Stock, item: Item): String? {
     val total = stock.profilesOf(item).size
     return when {
         item.status == ItemStatus.SOLD -> "Cuenta completa vendida · $total perfiles"
-        else -> "Cuenta completa · ${stock.freeProfiles(item).size}/$total perfiles libres"
+        else -> buildList {
+            add("${stock.inventoryProfiles(item).size} disponibles")
+            stock.storeProfiles(item).size.takeIf { it > 0 }?.let { add("$it en tienda") }
+            add("${stock.soldProfiles(item).size} vendidos")
+        }.joinToString(" · ", prefix = "Cuenta · $total perfiles: ")
     }
 }
 

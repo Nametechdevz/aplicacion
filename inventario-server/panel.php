@@ -308,6 +308,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $nav = array(
     'home' => array('Inicio', 'M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10'),
     'inventory' => array('Mi inventario', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11'),
+    'store' => array('En tienda', 'M3 9l1.5-5h15L21 9M3 9h18M3 9v11h18V9M8 9v2a2 2 0 01-4 0M12 9v2a2 2 0 01-4 0m8-2v2a2 2 0 01-4 0m8-2v2a2 2 0 01-4 0'),
     'clients' => array('Mis clientes', 'M17 20h5v-2a4 4 0 00-5-3.87M9 20H2v-2a4 4 0 015-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0zm6 2a3 3 0 11-6 0 3 3 0 016 0z'),
     'sales' => array('Ventas', 'M3 3v18h18M7 15l4-4 3 3 5-6'),
 );
@@ -332,6 +333,7 @@ if ($page === 'client_edit' && empty($_GET['id'])) $title = 'Nuevo cliente';
 ob_start();
 switch ($page) {
     case 'inventory': page_inventory(); break;
+    case 'store': page_store(); break;
     case 'item': page_item(); break;
     case 'item_edit': page_item_edit(); break;
     case 'sell': page_sell(); break;
@@ -373,9 +375,15 @@ function inventory_data()
         $it['_state'] = item_state($it, $today, $dueSoon);
         $it['_free'] = null;
         if ($it['kind'] === 'ACCOUNT' && !empty($children[$it['id']])) {
-            $free = 0;
-            foreach ($children[$it['id']] as $c) if ($c['status'] === 'AVAILABLE' && $it['status'] === 'AVAILABLE') $free++;
-            $it['_free'] = array($free, count($children[$it['id']]));
+            // [disponibles en inventario, total, en tienda, vendidos]
+            $free = 0; $store = 0; $sold = 0;
+            foreach ($children[$it['id']] as $c) {
+                if ($c['status'] === 'SOLD') $sold++;
+                elseif ($c['status'] === 'AVAILABLE' && $it['status'] === 'AVAILABLE') {
+                    if (!empty($c['inStore'])) $store++; else $free++;
+                }
+            }
+            $it['_free'] = array($free, count($children[$it['id']]), $store, $sold);
         }
         $visible[] = $it;
     }
@@ -389,13 +397,13 @@ function matches_filter($it, $f)
     switch ($f) {
         case 'available':
             if ($it['_free'] !== null && $it['status'] === 'AVAILABLE') return $it['_free'][0] > 0 && $t !== 'expired';
-            return $it['status'] === 'AVAILABLE' && $t !== 'expired';
+            return $it['status'] === 'AVAILABLE' && empty($it['inStore']) && $t !== 'expired';
         case 'sold': return $it['status'] === 'SOLD';
         case 'soon': return $active && $t === 'soon';
         case 'expired': return $active && $t === 'expired';
         case 'unpaid': return $it['status'] === 'SOLD' && !$it['paid'];
         case 'inactive': return $it['status'] === 'INACTIVE';
-        case 'store': return $active && !empty($it['inStore']);
+        case 'store': return $it['status'] === 'AVAILABLE' && !empty($it['inStore']);
         default: return $active;
     }
 }
@@ -415,11 +423,13 @@ function page_home()
     $unpaid = array_filter($items, function ($i) { return $i['status'] === 'SOLD' && !$i['paid']; });
 
     echo '<p class="lead">Hola, <b>' . h($user['name']) . '</b> 👋 Este es el resumen de su negocio.</p>';
-    echo '<div class="kpis">';
+    echo '<div class="kpis six">';
     echo kpi('Disponibles', $count('available'), 'green', 'panel.php?p=inventory&f=available');
     echo kpi('Vendidas', $count('sold'), 'blue', 'panel.php?p=inventory&f=sold');
     echo kpi('Por vencer', $count('soon'), 'amber', 'panel.php?p=inventory&f=soon');
     echo kpi('Vencidas', $count('expired'), 'red', 'panel.php?p=inventory&f=expired');
+    echo kpi('🛒 En tienda', count(store_units()), 'purple', 'panel.php?p=store');
+    echo kpi('Por cobrar', count($unpaid), 'red', 'panel.php?p=inventory&f=unpaid');
     echo '</div>';
     echo '<div class="grid2">';
     echo '<section class="card"><h3>Finanzas del mes</h3><div class="stats">';
@@ -427,7 +437,6 @@ function page_home()
     echo '<div><span>Ingresos</span><b class="t-blue">' . h(money($income, $settings)) . '</b></div>';
     echo '<div><span>Ganancia</span><b class="t-green">' . h(money($profit, $settings)) . '</b></div>';
     echo '<div><span>Por cobrar</span><b class="t-red">' . h(money(array_sum(array_map(function ($i) { return $i['salePrice']; }, $unpaid)), $settings)) . '</b></div>';
-    echo '<div><span>Publicados en la tienda</span><b><a href="panel.php?p=inventory&f=store">' . $count('store') . '</a></b></div>';
     echo '</div></section>';
 
     $upcoming = array_filter($items, function ($i) {
@@ -484,13 +493,19 @@ function page_inventory()
     echo '<form class="toolbar" method="get"><input type="hidden" name="p" value="inventory"><input type="hidden" name="f" value="' . h($f) . '">';
     echo '<input class="search" name="q" value="' . h($q) . '" placeholder="Buscar servicio, correo o cliente…" style="flex:1"><a class="btn" href="panel.php?p=item_edit">+ Nuevo producto</a></form>';
     echo '<div class="chips">';
+    $storeUnits = array_map(function ($u) {
+        global $today, $dueSoon;
+        $u['_state'] = item_state($u, $today, $dueSoon);
+        $u['_free'] = null;
+        return $u;
+    }, store_units());
     foreach ($filters as $k => $label) {
-        $n = count(array_filter($items, function ($i) use ($k) { return matches_filter($i, $k); }));
+        $n = $k === 'store' ? count($storeUnits) : count(array_filter($items, function ($i) use ($k) { return matches_filter($i, $k); }));
         echo '<a class="chip' . ($k === $f ? ' on' : '') . '" href="panel.php?p=inventory&f=' . $k . '&q=' . urlencode($q) . '">' . h($label) . " <span>$n</span></a>";
     }
     echo '</div>';
-    $rows = array_filter($items, function ($i) use ($f, $q, $clients) {
-        if (!matches_filter($i, $f)) return false;
+    $rows = array_filter($f === 'store' ? $storeUnits : $items, function ($i) use ($f, $q, $clients) {
+        if ($f !== 'store' && !matches_filter($i, $f)) return false;
         if ($q === '') return true;
         $hay = strtolower($i['name'] . ' ' . $i['plan'] . ' ' . $i['accessUser'] . ' ' . $i['profilePin'] . ' ' . ($i['clientId'] !== null && isset($clients[$i['clientId']]) ? $clients[$i['clientId']]['name'] : ''));
         return strpos($hay, strtolower($q)) !== false;
@@ -507,15 +522,14 @@ function page_inventory()
     echo '<div class="table-wrap"><table><thead><tr><th>Producto</th><th>Acceso</th><th>Estado</th><th>Cliente</th><th>Vence</th><th class="r">Precio</th></tr></thead><tbody>';
     foreach ($rows as $i) {
         $st = $i['_state'];
-        $status = $i['status'] === 'SOLD' ? '<span class="pill blue">Vendida</span>' : ($i['status'] === 'INACTIVE' ? '<span class="pill gray">Inactiva</span>' : '<span class="pill green">Disponible</span>');
+        $status = $i['status'] === 'SOLD' ? '<span class="pill blue">Vendida</span>' : ($i['status'] === 'INACTIVE' ? '<span class="pill gray">Inactiva</span>' : (!empty($i['inStore']) ? '<span class="pill purple">🛒 En tienda</span>' : '<span class="pill green">Disponible</span>'));
         if ($i['status'] !== 'INACTIVE' && $st['time'] === 'soon') $status .= ' <span class="pill amber">Por vencer</span>';
         if ($i['status'] !== 'INACTIVE' && $st['time'] === 'expired') $status .= ' <span class="pill red">Vencida</span>';
         if ($i['status'] === 'SOLD' && !$i['paid']) $status .= ' <span class="pill red">Por cobrar</span>';
-        if (!empty($i['inStore'])) $status .= ' <span class="pill purple">🛒 En tienda</span>';
         $client = $i['clientId'] !== null && isset($clients[$i['clientId']]) ? $clients[$i['clientId']] : null;
         $price = $i['status'] === 'SOLD' ? $i['salePrice'] : $i['suggestedPrice'];
         $sub = category_label($i['category']);
-        if ($i['_free'] !== null) $sub .= " · {$i['_free'][0]}/{$i['_free'][1]} perfiles libres";
+        if ($i['_free'] !== null) $sub .= " · {$i['_free'][1]} perfiles: {$i['_free'][0]} disponibles" . ($i['_free'][2] ? " · {$i['_free'][2]} en tienda" : '') . " · {$i['_free'][3]} vendidos";
         $tone = $st['time'] === 'expired' ? 't-red' : ($st['time'] === 'soon' ? 't-amber' : '');
         echo '<tr class="click" data-href="panel.php?p=item&id=' . $i['id'] . '"><td><a href="panel.php?p=item&id=' . $i['id'] . '"><b>' . h(display_name($i)) . '</b></a><small>' . h($sub) . '</small></td>';
         echo '<td>' . h($i['accessUser']) . ($i['profilePin'] !== '' ? '<small>' . h($i['profilePin']) . '</small>' : '') . '</td>';
@@ -711,7 +725,7 @@ main{padding:28px 32px 48px;min-width:0}.top{display:flex;justify-content:space-
 h1{font-size:26px;margin:0}.lead{margin:0 0 18px;color:var(--muted)}h2.section{font-size:18px;margin:28px 0 12px}
 .card{background:var(--card);border-radius:18px;padding:20px;box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:16px}
 .card h3{margin:0 0 14px;font-size:16px}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:16px}
 .kpi{border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:2px;color:var(--text);background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);position:relative;overflow:hidden;transition:transform .15s}
 a.kpi:hover{transform:translateY(-2px)}.kpi:before{content:"";position:absolute;inset:0 auto 0 0;width:5px;background:var(--tone)}
 .kpi-v{font-size:30px;font-weight:800;color:var(--tone)}.kpi-l{color:var(--muted);font-weight:500}

@@ -126,7 +126,7 @@ fun Badge(text: String, color: Color) {
 fun StatusBadges(item: Item, today: Long, dueSoonDays: Int) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         when (item.status) {
-            ItemStatus.AVAILABLE -> Badge("Disponible", Green)
+            ItemStatus.AVAILABLE -> if (item.inStore) Badge("🛒 En tienda", Purple) else Badge("Disponible", Green)
             ItemStatus.SOLD -> Badge("Vendida", Blue)
             else -> Badge("Inactiva", Gray)
         }
@@ -138,7 +138,6 @@ fun StatusBadges(item: Item, today: Long, dueSoonDays: Int) {
             }
         }
         if (item.status == ItemStatus.SOLD && !item.paid) Badge("Por cobrar", Red)
-        if (item.inStore) Badge("En tienda", Purple)
     }
 }
 

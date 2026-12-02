@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -97,6 +98,12 @@ fun ItemEditScreen(vm: AppViewModel, nav: Nav, id: Long) {
     var withProfiles by rememberSaveable { mutableStateOf(false) }
     var profilePrice by rememberSaveable { mutableStateOf("") }
     var profileNames by rememberSaveable { mutableStateOf(List(5) { "Perfil ${it + 1}" }) }
+    // Qué perfiles se publican en la tienda web al crear la cuenta.
+    var profileStore by rememberSaveable { mutableStateOf(List(5) { false }) }
+    fun resizeProfiles(n: Int) {
+        profileNames = List(n) { i -> profileNames.getOrNull(i) ?: "Perfil ${i + 1}" }
+        profileStore = List(n) { i -> profileStore.getOrNull(i) ?: false }
+    }
     var kind by rememberSaveable { mutableStateOf(ItemKind.SINGLE) }
 
     LaunchedEffect(id) {
@@ -141,7 +148,10 @@ fun ItemEditScreen(vm: AppViewModel, nav: Nav, id: Long) {
             val ok = vm.safe {
                 if (isNew && withProfiles) {
                     val each = Fmt.parseMoney(profilePrice)
-                    vm.repo.createAccount(item.copy(profilePin = ""), profileNames.map { it.trim() to each })
+                    vm.repo.createAccount(
+                        item.copy(profilePin = "", inStore = false),
+                        profileNames.mapIndexed { i, name -> Triple(name.trim(), each, profileStore.getOrElse(i) { false }) },
+                    )
                 } else {
                     vm.repo.saveItem(item, copies = if (isNew) (copies.toIntOrNull() ?: 1).coerceIn(1, 50) else 1)
                 }
@@ -278,18 +288,28 @@ fun ItemEditScreen(vm: AppViewModel, nav: Nav, id: Long) {
             SimpleField("Notas", notes, { notes = it }, singleLine = false, minLines = 2)
 
             SectionTitle("Tienda web")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("🛒 Publicado en mi tienda web")
-                    Text(
-                        "Para saber qué productos tiene a la venta en su tienda",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            val isAccountForm = (isNew && withProfiles) || kind == ItemKind.ACCOUNT
+            if (isAccountForm) {
+                Text(
+                    "🛒 Cada perfil se publica en la tienda por separado: márquelos en la lista de perfiles" +
+                        if (isNew) " de abajo." else " del detalle de la cuenta.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("🛒 Publicado en mi tienda web")
+                        Text(
+                            "Para saber qué productos tiene a la venta en su tienda",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = inStore, onCheckedChange = { inStore = it })
                 }
-                Switch(checked = inStore, onCheckedChange = { inStore = it })
             }
-            if (inStore) {
+            if (inStore || isAccountForm) {
                 SimpleField("Link del producto en la tienda (opcional)", storeUrl, { storeUrl = it }, keyboardType = KeyboardType.Uri, leading = Icons.Filled.Link)
             }
 
@@ -301,7 +321,7 @@ fun ItemEditScreen(vm: AppViewModel, nav: Nav, id: Long) {
                         profileNames.size.toString(),
                         { v ->
                             val n = (v.filter { it.isDigit() }.take(2).toIntOrNull() ?: 0).coerceIn(1, 20)
-                            profileNames = List(n) { i -> profileNames.getOrNull(i) ?: "Perfil ${i + 1}" }
+                            resizeProfiles(n)
                         },
                         Modifier.weight(1f),
                         keyboardType = KeyboardType.Number,
@@ -317,19 +337,41 @@ fun ItemEditScreen(vm: AppViewModel, nav: Nav, id: Long) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(2, 3, 4, 5, 6).forEach { n ->
                         AssistChip(
-                            onClick = { profileNames = List(n) { i -> profileNames.getOrNull(i) ?: "Perfil ${i + 1}" } },
+                            onClick = { resizeProfiles(n) },
                             label = { Text("$n perfiles") },
                         )
                     }
                 }
+                Text(
+                    "Marque 🛒 en los perfiles que va a publicar en su tienda; los demás quedan disponibles en el inventario.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 profileNames.forEachIndexed { i, label ->
-                    SimpleField(
-                        "Perfil ${i + 1}: nombre / PIN",
-                        label,
-                        { v -> profileNames = profileNames.toMutableList().also { it[i] = v } },
-                        leading = Icons.Filled.Person,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SimpleField(
+                            "Perfil ${i + 1}: nombre / PIN",
+                            label,
+                            { v -> profileNames = profileNames.toMutableList().also { it[i] = v } },
+                            Modifier.weight(1f),
+                            leading = Icons.Filled.Person,
+                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(start = 6.dp)) {
+                            Text("🛒 Tienda", style = MaterialTheme.typography.labelSmall)
+                            Checkbox(
+                                checked = profileStore.getOrElse(i) { false },
+                                onCheckedChange = { c -> profileStore = profileStore.toMutableList().also { it[i] = c } },
+                            )
+                        }
+                    }
                 }
+                val storeCount = profileStore.count { it }
+                Text(
+                    "${profileNames.size - storeCount} en inventario · $storeCount en tienda",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
             } else if (isNew) {
                 SectionTitle("Cantidad")
                 SimpleField(

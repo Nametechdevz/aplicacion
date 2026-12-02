@@ -90,6 +90,7 @@ import com.nametech.inventario.ui.components.SpacerW
 import com.nametech.inventario.ui.components.StatusBadges
 import com.nametech.inventario.ui.components.timeColor
 import com.nametech.inventario.ui.theme.Green
+import com.nametech.inventario.ui.theme.Purple
 import com.nametech.inventario.ui.theme.Red
 import com.nametech.inventario.util.Fmt
 import com.nametech.inventario.util.Messages
@@ -156,11 +157,14 @@ fun ItemDetailScreen(vm: AppViewModel, nav: Nav, id: Long) {
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Más") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(if (product.inStore) "Quitar de la tienda" else "Publicar en la tienda") },
-                        leadingIcon = { Icon(Icons.Filled.Storefront, null) },
-                        onClick = { menu = false; vm.launch { vm.repo.setInStore(product, !product.inStore) } },
-                    )
+                    // Una cuenta con perfiles se publica perfil por perfil (en la lista de perfiles).
+                    if (product.status == ItemStatus.AVAILABLE && profiles.isEmpty()) {
+                        DropdownMenuItem(
+                            text = { Text(if (product.inStore) "Quitar de la tienda" else "Publicar en la tienda") },
+                            leadingIcon = { Icon(Icons.Filled.Storefront, null) },
+                            onClick = { menu = false; vm.launch { vm.repo.setInStore(product, !product.inStore) } },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Duplicar") },
                         leadingIcon = { Icon(Icons.Filled.FileCopy, null) },
@@ -304,7 +308,7 @@ fun ItemDetailScreen(vm: AppViewModel, nav: Nav, id: Long) {
             if (product.isAccount) {
                 item {
                     SectionCard(
-                        "Perfiles (${stock.freeProfiles(product).size}/${profiles.size} libres)",
+                        "Perfiles: ${stock.inventoryProfiles(product).size} disponibles · ${stock.storeProfiles(product).size} en tienda · ${stock.soldProfiles(product).size} vendidos",
                         action = {
                             TextButton(onClick = { showAddProfile = true }) {
                                 Icon(Icons.Filled.Add, null); SpacerW(4); Text("Agregar")
@@ -331,6 +335,7 @@ fun ItemDetailScreen(vm: AppViewModel, nav: Nav, id: Long) {
                                 settings = s,
                                 onOpen = { nav.item(p.id) },
                                 onSell = { nav.sell(p.id) },
+                                onToggleStore = { vm.launch { vm.repo.setInStore(p, !p.inStore) } },
                             )
                         }
                     }
@@ -537,6 +542,7 @@ private fun ProfileRow(
     settings: AppSettings,
     onOpen: () -> Unit,
     onSell: () -> Unit,
+    onToggleStore: () -> Unit,
 ) {
     Row(
         Modifier
@@ -560,13 +566,16 @@ private fun ProfileRow(
                 profile.status == ItemStatus.INACTIVE || accountInactive ->
                     Text("Inactivo", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> Text(
-                    "Libre" + if (profile.suggestedPrice > 0) " · ${Fmt.money(profile.suggestedPrice, settings)}" else "",
+                    (if (profile.inStore) "🛒 En tienda" else "Disponible") +
+                        if (profile.suggestedPrice > 0) " · ${Fmt.money(profile.suggestedPrice, settings)}" else "",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Green,
+                    color = if (profile.inStore) Purple else Green,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }
         if (profile.status == ItemStatus.AVAILABLE && !accountSold && !accountInactive) {
+            TextButton(onClick = onToggleStore) { Text(if (profile.inStore) "Quitar de tienda" else "A tienda") }
             FilledTonalButton(onClick = onSell) { Text("Vender") }
         }
     }

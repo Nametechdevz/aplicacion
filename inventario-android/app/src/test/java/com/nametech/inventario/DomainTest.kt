@@ -115,6 +115,33 @@ class StockTest {
     }
 
     @Test
+    fun perfilesEnTiendaSeSeparanDeLosDisponibles() {
+        val store1 = profile(2).copy(inStore = true)
+        val store2 = profile(3).copy(inStore = true)
+        val stock = Stock(listOf(account, store1, store2, profile(4), profile(5, ItemStatus.SOLD)))
+        assertEquals(listOf(4L), stock.inventoryProfiles(account).map { it.id })
+        assertEquals(listOf(2L, 3L), stock.storeProfiles(account).map { it.id })
+        assertEquals(listOf(2L, 3L), stock.storeUnits.map { it.id })
+        assertTrue(stock.matches(account, Filter.AVAILABLE, today, 3))
+        assertEquals(2, stock.count(Filter.IN_STORE, today, 3))
+        assertFalse(store1.matches(Filter.AVAILABLE, today, 3))
+        assertTrue(store1.matches(Filter.IN_STORE, today, 3))
+    }
+
+    @Test
+    fun cuentaConTodoEnTiendaNoEsDisponible() {
+        val stock = Stock(listOf(account, profile(2).copy(inStore = true)))
+        assertFalse(stock.matches(account, Filter.AVAILABLE, today, 3))
+        assertEquals(1, stock.storeUnits.size)
+    }
+
+    @Test
+    fun cuentaVendidaCompletaNoMuestraPerfilesEnTienda() {
+        val stock = Stock(listOf(account.copy(status = ItemStatus.SOLD), profile(2).copy(inStore = true)))
+        assertTrue(stock.storeUnits.isEmpty())
+    }
+
+    @Test
     fun cuentaSinPerfilesLibresNoCuentaComoDisponible() {
         val stock = Stock(listOf(account, profile(2, ItemStatus.SOLD)))
         assertFalse(stock.matches(account, Filter.AVAILABLE, today, 3))

@@ -142,16 +142,16 @@ class InventoryRepository(
     }
 
     /**
-     * Crea una cuenta completa con sus perfiles. [profiles] = nombre/PIN y precio de cada perfil.
-     * El costo de la cuenta se reparte entre los perfiles para calcular la ganancia por perfil.
+     * Crea una cuenta completa con sus perfiles. [profiles] = nombre/PIN, precio de cada perfil y si
+     * se publica en la tienda web. El costo de la cuenta se reparte entre los perfiles.
      */
-    suspend fun createAccount(account: Item, profiles: List<Pair<String, Double>>): Long {
+    suspend fun createAccount(account: Item, profiles: List<Triple<String, Double, Boolean>>): Long {
         val now = System.currentTimeMillis()
         val parent = account.copy(id = newId(), kind = ItemKind.ACCOUNT, parentId = null, createdAt = now, updatedAt = now)
         val cs = ChangeSet()
         cs.put(parent)
         val unitCost = if (profiles.isEmpty()) 0.0 else account.costPrice / profiles.size
-        profiles.forEachIndexed { i, (label, price) ->
+        profiles.forEachIndexed { i, (label, price, inStore) ->
             cs.put(
                 Item(
                     id = newId(),
@@ -162,6 +162,7 @@ class InventoryRepository(
                     costPrice = unitCost,
                     createdAt = now + i + 1,
                     updatedAt = now + i + 1,
+                    inStore = inStore,
                 ).withAccountData(parent),
             )
         }
@@ -233,7 +234,8 @@ class InventoryRepository(
             if (profiles.any { it.status == ItemStatus.SOLD }) {
                 throw NotAvailableException("La cuenta completa no se puede vender: ya tiene perfiles vendidos")
             }
-            profiles.forEach { cs.read(it) }
+            // Al vender la cuenta completa, sus perfiles salen de la tienda.
+            profiles.forEach { p -> if (p.inStore) cs.put(p.copy(inStore = false), p) else cs.read(p) }
         }
         if (item.isProfile && !wasSold) {
             val parent = item.parentId?.let { itemDao.get(it) }
@@ -254,6 +256,8 @@ class InventoryRepository(
             clientExpirationDate = clientExpiration,
             paid = paid,
             lastReminderAt = if (wasSold) item.lastReminderAt else null,
+            // Lo vendido deja de estar publicado en la tienda.
+            inStore = false,
             updatedAt = System.currentTimeMillis(),
         )
         cs.put(updated, item)

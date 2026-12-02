@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoneyOff
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -59,6 +60,7 @@ import com.nametech.inventario.ui.components.SpacerW
 import com.nametech.inventario.ui.theme.Amber
 import com.nametech.inventario.ui.theme.Blue
 import com.nametech.inventario.ui.theme.Green
+import com.nametech.inventario.ui.theme.Purple
 import com.nametech.inventario.ui.theme.Red
 import com.nametech.inventario.util.Fmt
 import java.time.LocalDate
@@ -138,15 +140,12 @@ fun DashboardScreen(vm: AppViewModel, nav: Nav) {
                     }
                 }
             }
-            if (unpaid.isNotEmpty()) {
-                item {
-                    StatCard(
-                        "Por cobrar · ${Fmt.money(unpaid.sumOf { it.salePrice }, s)}",
-                        unpaid.size,
-                        Icons.Filled.MoneyOff,
-                        Red,
-                        Modifier.fillMaxWidth(),
-                    ) { vm.inventoryFilter = Filter.UNPAID; vm.inventoryCategory = null; nav.tab("inventory") }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StatCard("En tienda", stock.storeUnits.size, Icons.Filled.Storefront, Purple, Modifier.weight(1f)) { nav.store() }
+                    StatCard("Por cobrar", unpaid.size, Icons.Filled.MoneyOff, Red, Modifier.weight(1f)) {
+                        vm.inventoryFilter = Filter.UNPAID; vm.inventoryCategory = null; nav.tab("inventory")
+                    }
                 }
             }
             item {
@@ -172,15 +171,9 @@ fun DashboardScreen(vm: AppViewModel, nav: Nav) {
                         LabeledValue("Stock (precio sugerido)", Fmt.money(stockValue, s), Modifier.weight(1f))
                         LabeledValue("Clientes", clients.orEmpty().size.toString(), Modifier.weight(1f))
                     }
-                    SpacerH(12)
-                    Row {
-                        LabeledValue(
-                            "🛒 Publicados en la tienda",
-                            count(Filter.IN_STORE).toString(),
-                            Modifier
-                                .weight(1f)
-                                .clickable { vm.inventoryFilter = Filter.IN_STORE; vm.inventoryCategory = null; nav.tab("inventory") },
-                        )
+                    if (unpaid.isNotEmpty()) {
+                        SpacerH(12)
+                        LabeledValue("Por cobrar", Fmt.money(unpaid.sumOf { it.salePrice }, s), color = Red)
                     }
                 }
             }

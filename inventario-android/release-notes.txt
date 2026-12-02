@@ -1,3 +1,4 @@
-• Nuevo: marque qué productos están publicados en su tienda web (🛒 En tienda) y guarde el link.
-• Filtro «En tienda» en el inventario y conteo en el inicio.
-• Desde el panel web ahora también puede crear productos, vender, renovar y gestionar clientes.
+• Cada perfil tiene su propio estado: Disponible, 🛒 En tienda o Vendido (ej. Netflix: 2 en tienda y 3 en inventario).
+• Al crear una cuenta puede marcar qué perfiles van a la tienda, y moverlos después con un toque.
+• Nueva tarjeta «En tienda» en el inicio y pantalla con lo publicado, organizado por producto.
+• Lo que se vende sale solo de la tienda.

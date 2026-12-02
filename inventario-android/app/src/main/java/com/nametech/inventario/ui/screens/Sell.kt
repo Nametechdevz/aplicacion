@@ -228,7 +228,7 @@ fun SellScreen(vm: AppViewModel, nav: Nav, itemId: Long) {
                             FilterChip(
                                 selected = profileId == p.id,
                                 onClick = { profileId = p.id; price = Fmt.plain(p.suggestedPrice); error = null },
-                                label = { Text(p.profilePin.ifBlank { "Perfil" } + if (p.suggestedPrice > 0) " · ${Fmt.money(p.suggestedPrice, s)}" else "") },
+                                label = { Text((if (p.inStore) "🛒 " else "") + p.profilePin.ifBlank { "Perfil" } + if (p.suggestedPrice > 0) " · ${Fmt.money(p.suggestedPrice, s)}" else "") },
                             )
                         }
                     }

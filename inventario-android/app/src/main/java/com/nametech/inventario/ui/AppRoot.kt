@@ -52,6 +52,7 @@ import com.nametech.inventario.ui.screens.LockScreen
 import com.nametech.inventario.ui.screens.RemindersScreen
 import com.nametech.inventario.ui.screens.SellScreen
 import com.nametech.inventario.ui.screens.SettingsScreen
+import com.nametech.inventario.ui.screens.StoreScreen
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
@@ -77,6 +78,7 @@ class Nav(private val nav: NavHostController) {
     fun client(id: Long) = nav.navigate("client/$id")
     fun editClient(id: Long = 0) = nav.navigate("client_edit?id=$id")
     fun users() = nav.navigate("users")
+    fun store() = nav.navigate("store")
     fun activity() = nav.navigate("activity")
 }
 
@@ -150,6 +152,7 @@ fun AppRoot(vm: AppViewModel, openRequest: MutableState<String?>) {
             composable("reminders") { RemindersScreen(vm, nav) }
             composable("settings") { SettingsScreen(vm, nav) }
             composable("users") { UsersScreen(vm, nav) }
+            composable("store") { StoreScreen(vm, nav) }
             composable("activity") { ActivityScreen(vm, nav) }
             composable("item/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 ItemDetailScreen(vm, nav, it.arguments!!.getLong("id"))
